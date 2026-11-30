@@ -8,7 +8,10 @@ Does not execute JavaScript or submit forms.
 """
 
 import ipaddress
+import json
+import re
 import socket
+import sys
 from urllib.parse import urljoin, urlparse
 import requests
 import tldextract
@@ -658,3 +661,151 @@ def analyze_behaviour(
         })
 
     return result
+
+
+def normalize_and_validate_url(raw_input: str) -> tuple[str | None, str | None]:
+    """
+    Validates and normalizes user input into a valid HTTP/HTTPS URL.
+
+    - Strips whitespace.
+    - If scheme is omitted, automatically prepends 'https://'.
+    - Validates that the scheme is http or https.
+    - Ensures a valid network location (hostname) is present.
+
+    Returns:
+        tuple[normalized_url, error_message]:
+            (url, None) on success, or (None, error_message) on failure.
+    """
+    if not raw_input:
+        return None, "URL cannot be empty. Please enter a valid URL."
+
+    cleaned = raw_input.strip()
+    if not cleaned:
+        return None, "URL cannot be empty. Please enter a valid URL."
+
+    match = re.match(r"^([a-zA-Z][a-zA-Z0-9+\-.]*):", cleaned)
+    if match:
+        scheme = match.group(1).lower()
+        if scheme not in ("http", "https"):
+            return None, f"Unsupported scheme '{scheme}'. Only HTTP and HTTPS URLs are allowed."
+        if not cleaned.lower().startswith(("http://", "https://")):
+            return None, f"Invalid URL formatting for scheme '{scheme}'."
+    else:
+        cleaned = "https://" + cleaned
+
+    try:
+        parsed = urlparse(cleaned)
+    except Exception as e:
+        return None, f"Failed to parse URL '{cleaned}': {e}"
+
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https"):
+        return None, f"Unsupported scheme '{scheme}'. Only HTTP and HTTPS URLs are allowed."
+
+    hostname = (parsed.hostname or "").strip()
+    if not hostname:
+        return None, f"Invalid URL '{raw_input}': Hostname/domain could not be identified."
+
+    return cleaned, None
+
+
+def display_behaviour_results(result: dict) -> None:
+    """
+    Format and display the complete behaviour analysis results including:
+    - Status & error details
+    - Navigation metrics (original URL, final URL, hop count)
+    - Redirect chain step-by-step
+    - Domain transition & protocol downgrade indicators
+    - Findings list
+    - Full structured JSON output
+    """
+    print("\n----------------- ANALYSIS RESULTS -----------------")
+    status = result.get("status", "unknown")
+    print(f"Status:               {status.upper()}")
+    if result.get("error_detail"):
+        print(f"Error Detail:         {result.get('error_detail')}")
+    print(f"Original URL:         {result.get('original_url', '')}")
+    print(f"Final Destination:    {result.get('final_url', '')}")
+    print(f"Redirect Count:       {result.get('redirect_count', 0)}")
+    print(f"Domain Changed:       {result.get('has_cross_domain_redirect', False)}")
+    print(f"Protocol Downgrade:   {result.get('has_protocol_downgrade', False)}")
+
+    chain = result.get("redirect_chain", [])
+    if chain:
+        print("\nRedirect Chain:")
+        for hop in chain:
+            hop_num = hop.get("hop", "?")
+            code = hop.get("status_code")
+            code_str = f"HTTP {code}" if code else "NO_RESPONSE"
+            h_url = hop.get("url", "")
+            dest = hop.get("destination") or hop.get("redirect_to")
+            if dest:
+                print(f"  [Hop {hop_num}] {code_str}: {h_url} -> {dest}")
+            else:
+                print(f"  [Hop {hop_num}] {code_str}: {h_url}")
+    else:
+        print("\nRedirect Chain:       (none)")
+
+    findings = result.get("findings", [])
+    print(f"\nFindings ({len(findings)}):")
+    if findings:
+        for f in findings:
+            f_type = f.get("type", "finding")
+            detail = f.get("detail", "")
+            url = f.get("url", "")
+            url_suffix = f" (URL: {url})" if url else ""
+            print(f"  - [{f_type}] {detail}{url_suffix}")
+    else:
+        print("  - No suspicious behaviour findings detected.")
+
+    print("\nFull Analysis Output (JSON):")
+    print(json.dumps(result, indent=2, default=str))
+    print("----------------------------------------------------\n")
+
+
+def main() -> None:
+    """
+    Interactive terminal dialogue entry point for Behaviour Analysis Agent.
+    """
+    print("========== BEHAVIOUR ANALYSIS AGENT ==========\n")
+
+    while True:
+        try:
+            raw_url = input("Enter URL: ")
+        except (KeyboardInterrupt, EOFError):
+            print("\nExiting Behaviour Analysis Agent. Goodbye!")
+            break
+
+        target_url, err = normalize_and_validate_url(raw_url)
+        if err:
+            print(f"[!] {err}\n")
+            continue
+
+        print(f"\nScanning {target_url}...")
+        try:
+            result = analyze_behaviour(target_url)
+            display_behaviour_results(result)
+        except Exception as exc:
+            print(f"[!] Error during analysis: {exc}\n")
+
+        # Loop prompt
+        while True:
+            try:
+                again = input("Scan another URL? (y/n): ").strip().lower()
+            except (KeyboardInterrupt, EOFError):
+                print("\nExiting Behaviour Analysis Agent. Goodbye!")
+                return
+
+            if again in ("y", "yes"):
+                print()
+                break
+            elif again in ("n", "no"):
+                print("Exiting Behaviour Analysis Agent. Goodbye!")
+                return
+            else:
+                print("Please enter 'y' or 'n'.")
+
+
+if __name__ == "__main__":
+    main()
+

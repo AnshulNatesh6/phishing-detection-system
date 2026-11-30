@@ -1,6 +1,9 @@
 import ipaddress
+import json
 import logging
+import re
 import socket
+import sys
 import time
 from urllib.parse import urljoin, urlparse
 
@@ -1162,3 +1165,146 @@ def analyze_rendered_webpage(
 
 # Alias for flexible importing
 analyze_webpage_playwright = analyze_rendered_webpage
+
+
+def normalize_and_validate_url(raw_input: str) -> tuple[str | None, str | None]:
+    """
+    Validates and normalizes user input into a valid HTTP/HTTPS URL.
+
+    - Strips whitespace.
+    - If scheme is omitted, automatically prepends 'https://'.
+    - Validates that the scheme is http or https.
+    - Ensures a valid network location (hostname) is present.
+
+    Returns:
+        tuple[normalized_url, error_message]:
+            (url, None) on success, or (None, error_message) on failure.
+    """
+    if not raw_input:
+        return None, "URL cannot be empty. Please enter a valid URL."
+
+    cleaned = raw_input.strip()
+    if not cleaned:
+        return None, "URL cannot be empty. Please enter a valid URL."
+
+    match = re.match(r"^([a-zA-Z][a-zA-Z0-9+\-.]*):", cleaned)
+    if match:
+        scheme = match.group(1).lower()
+        if scheme not in ("http", "https"):
+            return None, f"Unsupported scheme '{scheme}'. Only HTTP and HTTPS URLs are allowed."
+        if not cleaned.lower().startswith(("http://", "https://")):
+            return None, f"Invalid URL formatting for scheme '{scheme}'."
+    else:
+        cleaned = "https://" + cleaned
+
+    try:
+        parsed = urlparse(cleaned)
+    except Exception as e:
+        return None, f"Failed to parse URL '{cleaned}': {e}"
+
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in ("http", "https"):
+        return None, f"Unsupported scheme '{scheme}'. Only HTTP and HTTPS URLs are allowed."
+
+    hostname = (parsed.hostname or "").strip()
+    if not hostname:
+        return None, f"Invalid URL '{raw_input}': Hostname/domain could not be identified."
+
+    return cleaned, None
+
+
+def display_webpage_results(result: dict) -> None:
+    """
+    Format and display the complete webpage analysis results including:
+    - Status & error details
+    - Rendering engine used
+    - URLs & Page Title
+    - Forms, Password Fields, Hidden Fields counts
+    - Iframes, Scripts, External Scripts, External Links counts
+    - Suspicious & Missing Form Actions, Credential Forms
+    - Findings list
+    - Full structured JSON output
+    """
+    print("\n----------------- ANALYSIS RESULTS -----------------")
+    status = result.get("status", "unknown")
+    print(f"Status:                   {status.upper()}")
+    if result.get("error_detail"):
+        print(f"Error Detail:             {result.get('error_detail')}")
+    print(f"Rendering:                {result.get('rendering', 'unknown')}")
+    print(f"Target URL:               {result.get('page_url', '')}")
+    print(f"Final URL:                {result.get('final_url', '')}")
+    print(f"Page Title:               {result.get('title', '')}")
+    print(f"Forms Count:              {result.get('forms_count', 0)}")
+    print(f"Password Fields Count:    {result.get('password_fields_count', 0)}")
+    print(f"Hidden Fields Count:      {result.get('hidden_fields_count', 0)}")
+    print(f"Iframes Count:            {result.get('iframes_count', 0)}")
+    print(f"Scripts Count:            {result.get('scripts_count', 0)}")
+    print(f"External Scripts Count:   {result.get('external_scripts_count', 0)}")
+    print(f"External Links Count:     {result.get('external_links_count', 0)}")
+    print(f"Credential Forms:         {result.get('credential_forms', 0)}")
+    print(f"Suspicious Form Actions:  {result.get('suspicious_form_actions', 0)}")
+    print(f"Missing Form Actions:     {result.get('missing_form_actions', 0)}")
+
+    findings = result.get("findings", [])
+    print(f"\nFindings ({len(findings)}):")
+    if findings:
+        for f in findings:
+            f_type = f.get("type", "finding")
+            detail = f.get("detail", "")
+            cnt = f.get("count")
+            cnt_str = f" [count={cnt}]" if cnt is not None else ""
+            print(f"  - [{f_type}]{cnt_str} {detail}")
+    else:
+        print("  - No suspicious webpage findings detected.")
+
+    print("\nFull Analysis Output (JSON):")
+    print(json.dumps(result, indent=2, default=str))
+    print("----------------------------------------------------\n")
+
+
+def main() -> None:
+    """
+    Interactive terminal dialogue entry point for Webpage Analysis Agent.
+    """
+    print("========== WEBPAGE ANALYSIS AGENT ==========\n")
+
+    while True:
+        try:
+            raw_url = input("Enter URL: ")
+        except (KeyboardInterrupt, EOFError):
+            print("\nExiting Webpage Analysis Agent. Goodbye!")
+            break
+
+        target_url, err = normalize_and_validate_url(raw_url)
+        if err:
+            print(f"[!] {err}\n")
+            continue
+
+        print(f"\nAnalyzing webpage at {target_url} (Playwright rendering)...")
+        try:
+            result = analyze_rendered_webpage(url=target_url)
+            display_webpage_results(result)
+        except Exception as exc:
+            print(f"[!] Error during webpage analysis: {exc}\n")
+
+        # Loop prompt
+        while True:
+            try:
+                again = input("Scan another URL? (y/n): ").strip().lower()
+            except (KeyboardInterrupt, EOFError):
+                print("\nExiting Webpage Analysis Agent. Goodbye!")
+                return
+
+            if again in ("y", "yes"):
+                print()
+                break
+            elif again in ("n", "no"):
+                print("Exiting Webpage Analysis Agent. Goodbye!")
+                return
+            else:
+                print("Please enter 'y' or 'n'.")
+
+
+if __name__ == "__main__":
+    main()
+
