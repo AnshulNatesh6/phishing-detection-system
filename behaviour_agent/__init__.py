@@ -1,6 +1,6 @@
 """
-Agents package for AI-Based Phishing Detection System.
-Exports Webpage Analysis Agent and Behaviour Analysis Agent.
+Behaviour Analysis Agent Package.
+Exports core behaviour analysis, redirect tracing, and network/SSRF protection utilities.
 """
 
 from .behaviour_agent import (
@@ -9,11 +9,7 @@ from .behaviour_agent import (
     is_safe_destination_host,
     is_private_or_local_host,
     is_private_ip,
-)
-from .webpage_agent import (
-    analyze_rendered_webpage,
-    analyze_webpage,
-    analyze_webpage_playwright,
+    get_registered_domain,
 )
 
 __all__ = [
@@ -22,7 +18,5 @@ __all__ = [
     "is_safe_destination_host",
     "is_private_or_local_host",
     "is_private_ip",
-    "analyze_rendered_webpage",
-    "analyze_webpage",
-    "analyze_webpage_playwright",
+    "get_registered_domain",
 ]

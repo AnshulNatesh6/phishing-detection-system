@@ -21,32 +21,35 @@ import re
 import sys
 from urllib.parse import urlparse
 
-# Ensure project root and agents directory are on sys.path for direct script execution
-AGENTS_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = AGENTS_DIR.parent
-for p in (str(PROJECT_ROOT), str(AGENTS_DIR)):
+# Ensure project root is on sys.path for direct script execution and module imports
+MODULE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = MODULE_DIR.parent
+for p in (str(PROJECT_ROOT), str(MODULE_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
 try:
-    from agents.behaviour_agent import (
+    from behaviour_agent.behaviour_agent import (
         analyze_behaviour,
         is_private_or_local_host,
-        is_private_ip
-    )
-    from agents.webpage_agent import (
-        analyze_rendered_webpage,
-        is_safe_destination_host
+        is_private_ip,
     )
 except ImportError:
     from behaviour_agent import (
         analyze_behaviour,
         is_private_or_local_host,
-        is_private_ip
+        is_private_ip,
     )
+
+try:
+    from webpage_agent.webpage_agent import (
+        analyze_rendered_webpage,
+        is_safe_destination_host,
+    )
+except ImportError:
     from webpage_agent import (
         analyze_rendered_webpage,
-        is_safe_destination_host
+        is_safe_destination_host,
     )
 
 logger = logging.getLogger(__name__)

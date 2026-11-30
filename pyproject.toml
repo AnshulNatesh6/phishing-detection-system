@@ -1,11 +1,11 @@
 [tool.pytest.ini_options]
 minversion = "6.0"
 addopts = "-ra -q"
-testpaths = ["tests"]
+testpaths = ["test_both_agent"]
 python_files = "test_*.py"
 python_classes = "Test*"
 python_functions = "test_*"
-pythonpath = [".", "agents"]
+pythonpath = [".", "behaviour_agent", "webpage_agent", "test_both_agent"]
 filterwarnings = [
     "ignore::DeprecationWarning",
     "ignore::UserWarning"
